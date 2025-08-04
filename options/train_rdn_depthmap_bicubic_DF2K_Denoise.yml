@@ -1,0 +1,151 @@
+# general settings
+name: train_rdn_depthmap_Denoise_base_DF2K_2
+model_type: DenoiseDepthModel
+scale: 1
+num_gpu: 1 # set num_gpu: 0 for cpu mode
+manual_seed: 1 
+
+# dataset and data loader settings
+datasets:
+  train:
+    name: DF2K
+    type: DenoiseDepthImageDataset
+    dataroot_gt: /data/DF2K/HR/
+    #dataroot_lq: /data/DF2K/LR/x4
+    depth_dataroot_gt: /code/ex13/Depth-Anything-V2/Stage2Exp/reexam/DF2K/HR
+    depth_dataroot_lq: /code/ex13/Depth-Anything-V2/Stage2Exp/reexam/DF2K/LR/x4
+    io_backend:
+      type: disk
+    sigma: 
+
+    gt_size: 64
+    sigma: [ 0, 50 ]
+    scale: 1
+    use_resize_crop: true
+    use_flip: true
+    use_rot: true
+
+    # data loader
+    use_shuffle: true
+    batch_size_per_gpu: &bsz 8 
+    num_worker_per_gpu: 8 #*bsz
+    dataset_enlarge_ratio: 1
+
+    prefetch_mode: cpu
+    num_prefetch_queue: 32 #*bsz
+
+    name: General_Image_Valid
+    type: DenoiseDepthImageDataset 
+    dataroot_gt: /data/DIV2K/Set5/HR
+    dataroot_lq: /data/DIV2K/Set5/LQ
+    depth_dataroot_gt: /code/ex13/Depth-Anything-V2/Stage2Exp/reexam/Set5/HR
+    depth_dataroot_lq: /code/ex13/Depth-Anything-V2/Stage2Exp/reexam/Set5/LQ
+    crop_eval_size: 256
+    sigma: [ 25, 25 ]
+    use_flip: False
+    use_rot: False 
+    io_backend:
+      type: disk
+
+# network structures
+network_g:
+  type: PlantIRDepth
+  upscale: 1 #4
+  img_size: 64
+  patch_size: 1
+  in_chans: 3
+  embed_dim: 192 #180
+  depths: [6, 6, 6, 6, 6, 6]
+  num_heads: [6, 6, 6, 6, 6, 6]
+  base_win_size: [8,8]
+  mlp_ratio: 2.
+  drop_rate: 0.
+  value_drop_rate: 0.
+  drop_path_rate: 0.
+  ape: False
+  patch_norm: True
+  upsampler: denoise #'nearest+conv'
+  resi_connection: '1conv'
+  hier_win_ratios: [0.5,1,2,4,6,8]
+  depthmap_plus: True
+
+network_d: ~
+
+
+path:
+  pretrain_network_g: ~
+  pretrain_network_d: ~
+  strict_load: false
+  # resume_state: ~
+
+# training settings
+train:
+  optim_g:
+    type: Adam
+    lr: !!float 3e-4 
+    weight_decay: 0
+    betas: [0.9, 0.99]
+  optim_d:
+    type: Adam
+    lr: !!float 4e-4 #4e-5 #3
+    weight_decay: 0
+    betas: [0.9, 0.99]
+
+  scheduler:
+    type: MultiStepLR
+    milestones: [250000, 400000, 450000, 475000 ]
+    gamma: 0.5
+
+  total_iter: 500000 
+  warmup_iter: -1  # no warm up
+
+  # losses
+  depth_pixel_opt:
+    type: L1Loss
+    loss_weight: !!float 1e-2 #1.0
+    reduction: mean
+
+  depth_affInv_opt:
+    type: AffineInvariantLoss
+    loss_weight: !!float 1e-2 #1.0
+
+  pixel_opt:
+    type: L1Loss
+    loss_weight: !!float 1 #1e-2 #1.0
+    reduction: mean
+
+  net_d_iters: 1
+  net_d_init_iters: !!float 0
+
+# validation settings·
+val:
+  val_freq: !!float 5e3 
+  save_img: False #True
+
+  key_metric: psnr #lpips
+  metrics:
+    psnr: # metric name, not used in this codebase
+      type: psnr
+      crop_border: 0
+      test_y_channel: true
+      color_space: ycbcr
+    ssim:
+      type: ssim
+      crop_border: 0
+      test_y_channel: true
+      color_space: ycbcr
+    lpips:
+      type: lpips
+      better: lower
+    #dists:
+    #  type: dists
+    #  better: lower
+
+# logging settings
+logger:
+  print_freq: 100 
+  save_checkpoint_freq: !!float 1e9
+  save_latest_freq: !!float 5e3 #1000 #1e3
+  show_tf_imgs_freq: !!float 1e9
+  use_tb_logger: true
+
